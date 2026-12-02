@@ -55,6 +55,13 @@ internal static class McpSchemaInstaller
         {
             var mode = ResolveMode(configuration);
 
+            // Complete: leave every tool exactly as the SDK reflected it (input and output schemas). The
+            // reflection schemas are the "proper" ones; everything below only exists to trim them.
+            if (mode == ToolSchemaMode.Complete)
+            {
+                return;
+            }
+
             // Install take_turn schema
             if (options.ToolCollection?.TryGetPrimitive("take_turn", out var takeTurnTool) == true)
             {

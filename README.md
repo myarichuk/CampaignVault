@@ -89,12 +89,13 @@ A pure story-focused ruleset with d6 Oracle resolution. No classes, levels, or h
 
 CampaignVault assumes your LLM client **loads the skills in [`claude_skills/`](./claude_skills)** (or an equivalent unified skill set). The skills are the source of truth for which `$type` verbs exist and how to use them.
 
-`take_turn`'s advertised input schema is controlled by `CampaignVault:ToolSchemaMode` (`appsettings.json`, or env var `CampaignVault__ToolSchemaMode`):
+The advertised tool schemas are controlled by `CampaignVault:ToolSchemaMode` (`appsettings.json`, or env var `CampaignVault__ToolSchemaMode`):
 
 | Mode | What tools/list advertises | Use when |
 |------|----------------------------|----------|
 | `Stub` (default) | The request envelope, plus `changes[]` items that only require `$type`. Verbs/fields are **not** listed; the description tells the model to consult its skills and call `lookup kind=commit_schema` (no args = index, `type=X` = one verb's fields). ~300 tokens. | Normal operation with skills loaded |
-| `Full` | A `$defs` entry per `$type` (~7k tokens). | Clients with no skill mechanism, or debugging schemas |
+| `Full` | `take_turn` gets a `$defs` entry per `$type` (~7k tokens); field descriptions truncated, cold-tier verbs as bare field names. Other tools stay trimmed. | Clients with no skill mechanism, or debugging schemas |
+| `Complete` | Nothing trimmed: every tool keeps the SDK's reflection-generated input schema (full `anyOf` over every `$type` with every field's description, nested types, `world_build`'s full entity shapes) **and** its real output schema. Output schemas are only listed when structured content is also on (`CampaignVault:Mcp:IncludeStructuredContent` / `MCP_INCLUDE_STRUCTURED_CONTENT=1`): the MCP spec requires `structuredContent` with an `outputSchema`, and it duplicates every result's payload, so it's a separate opt-in. ~300k chars (~75k tokens) of tools/list. | Local setups where token cost doesn't matter |
 
 **Why Stub is the default:**
 - **Cost.** The full schema reprinted on every connector discovery cost ~7k tokens per beat, most of it verbs a campaign never uses (plugin verbs included).
