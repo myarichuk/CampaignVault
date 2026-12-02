@@ -37,14 +37,21 @@ public class ToolListBudgetTests(ITestOutputHelper output)
     private const int PlayCharBudget = 11_200;
     private const int BuildCharBudget = 10_300;
 
-    private static McpServerOptions BuildOptions()
+    private static McpServerOptions BuildOptions(string? schemaMode = null)
     {
         var services = new ServiceCollection();
         services.AddLogging();
-        services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
+        services.AddSingleton(Config(schemaMode));
         services.AddMcpServer().WithToolsFromAssembly(typeof(McpSchemaInstaller).Assembly);
         services.AddCampaignVaultToolSchemas();
         return services.BuildServiceProvider().GetRequiredService<IOptions<McpServerOptions>>().Value;
+    }
+
+    private static IConfiguration Config(string? schemaMode)
+    {
+        var values = new System.Collections.Generic.Dictionary<string, string?>();
+        if (schemaMode is not null) values["CampaignVault:ToolSchemaMode"] = schemaMode;
+        return new ConfigurationBuilder().AddInMemoryCollection(values).Build();
     }
 
     [Fact]
@@ -216,5 +223,45 @@ public class ToolListBudgetTests(ITestOutputHelper output)
                 Assert.Equal("{\"type\":\"object\"}", schema.GetRawText().Replace(" ", ""));
             }
         }
+    }
+
+    // Complete mode: nothing is trimmed. Every tool keeps the SDK's reflection schema (take_turn's anyOf over every
+    // WorldChange $type with untruncated field descriptions), the hand-written stubs are not installed, and real
+    // output schemas survive instead of the {"type":"object"} stub.
+    [Fact]
+    public void CompleteMode_KeepsReflectionSchemas_Untrimmed()
+    {
+        var stub = BuildOptions().ToolCollection!;
+        var complete = BuildOptions("Complete").ToolCollection!;
+
+        var takeTurn = complete.First(t => t.ProtocolTool.Name == "take_turn").ProtocolTool.InputSchema;
+        var changeItem = takeTurn.GetProperty("properties").GetProperty("request")
+            .GetProperty("properties").GetProperty("changes").GetProperty("items");
+        var variants = changeItem.GetProperty("anyOf").EnumerateArray().ToList();
+        var authorable = CommitSchemaModel.Variants.Where(v => !v.IsEngineOnly && v.ModeId is null).ToList();
+        Assert.True(variants.Count >= authorable.Count, $"{variants.Count} variants advertised, {authorable.Count} authorable");
+
+        // Descriptions are the [Description] text verbatim, not the tiered schema's truncated copies.
+        var hp = CommitSchemaModel.Find("hp")!;
+        var hpVariant = variants.First(v => v.GetProperty("properties").GetProperty("$type").GetProperty("const").GetString() == "hp");
+        foreach (var field in hp.Fields.Where(f => f.Description is not null))
+        {
+            Assert.Equal(field.Description, hpVariant.GetProperty("properties").GetProperty(field.JsonName).GetProperty("description").GetString());
+        }
+
+        foreach (var (name, schema) in McpSchemaInstaller.HandWrittenSchemas)
+        {
+            var tool = complete.First(t => t.ProtocolTool.Name == name).ProtocolTool;
+            Assert.NotEqual(schema.GetRawText(), tool.InputSchema.GetRawText());
+        }
+
+        var getConfig = complete.First(t => t.ProtocolTool.Name == "get_config").ProtocolTool;
+        Assert.NotNull(getConfig.OutputSchema);
+        Assert.True(getConfig.OutputSchema!.Value.TryGetProperty("properties", out _), "get_config lost its real output schema");
+
+        var completeJson = Serialize(complete);
+        var stubJson = Serialize(stub);
+        output.WriteLine($"Complete tools/list: {completeJson.Length} chars (Stub: {stubJson.Length})");
+        Assert.True(completeJson.Length > stubJson.Length * 5);
     }
 }

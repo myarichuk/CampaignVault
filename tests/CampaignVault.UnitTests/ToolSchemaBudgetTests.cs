@@ -152,6 +152,8 @@ public class ToolSchemaBudgetTests
     [InlineData("garbage", ToolSchemaMode.Stub)]
     [InlineData("full", ToolSchemaMode.Full)]
     [InlineData("Stub", ToolSchemaMode.Stub)]
+    [InlineData("complete", ToolSchemaMode.Complete)]
+    [InlineData("Complete", ToolSchemaMode.Complete)]
     public void ParseMode_DefaultsToStub(string? value, ToolSchemaMode expected)
     {
         Assert.Equal(expected, McpSchemaInstaller.ParseMode(value));

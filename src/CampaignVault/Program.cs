@@ -400,6 +400,7 @@ app.Lifetime.ApplicationStarted.Register(() =>
     Console.Error.WriteLine($"Auth Enabled: {authEnabled}");
     Console.Error.WriteLine($"HTTPS Enabled: {httpsEnabled}");
     Console.Error.WriteLine($"MCP HTTP: {(mcpStateless ? "stateless (MCP_STATELESS=1)" : "stateful")}");
+    Console.Error.WriteLine($"MCP Tool Schemas: {McpSchemaInstaller.ResolveMode(builder.Configuration)}, structured content {(mcpIncludeStructuredContent ? "on" : "off")}");
     Console.Error.WriteLine($"MCP connectors: http://localhost:{mcpPort}/ (all tools), /play, /build");
     Console.Error.WriteLine($"MCP Bind: {(bindAny ? "0.0.0.0" : "localhost")}:{mcpPort}");
     Console.Error.WriteLine($"MCP / HTTP:  http://localhost:{mcpPort}");
